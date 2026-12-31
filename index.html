@@ -81,6 +81,10 @@ main{max-width:1180px;margin:0 auto;padding:14px 22px 30px;display:flex;flex-dir
 .btn-gen:hover:not(:disabled){background:var(--accent-2);border-color:var(--accent-2)}
 .card-body{padding:12px;display:flex;flex-direction:column;gap:10px}
 .card-body.collapsed{display:none}
+.splitview{margin-top:2px}
+.splitview summary{cursor:pointer;font-size:12.5px;color:var(--accent);width:max-content}
+.splitview[hidden]{display:none}
+.splittext{white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.7;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0 0;max-height:170px;overflow:auto}
 .rowlabel{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .rowlabel label{margin:0}
 .link{background:none;border:none;color:var(--accent);font-size:12.5px;padding:0;text-decoration:underline;cursor:pointer}
@@ -311,7 +315,15 @@ const I18N = {
     newClient: "عميل جديد",
     newClientConfirm: "هيمسح بيانات العميل وكل النواتج (المفتاح والبرومبتات والترتيب هيفضلوا زي ما هم). نكمل؟",
     newClientDone: "جاهز لعميل جديد",
-    progress: "بيولّد"
+    progress: "بيولّد",
+    distributing: "بوزّع البيانات على الأقسام...",
+    splitFailed: "التوزيع مرجّعش JSON مفهوم. جرّب «توليد الكل» تاني.",
+    splitEmpty: "مفيش بيانات اتوزّعت على أي قسم. راجع بيانات العميل.",
+    skipped: "مفيش بيانات",
+    skippedHint: "مفيش بيانات للقسم ده في التوزيع — مش هيتولّد.",
+    showSplit: "عرض الجزء الموزّع",
+    skipNote: "اتخطى",
+    splitPreviewEmpty: "لسه مفيش توزيع. دوس «توليد الكل» أو «توليد» على الكارت."
   },
   en: {
     appTitle: "CV Sections Generator",
@@ -378,7 +390,15 @@ const I18N = {
     newClient: "New client",
     newClientConfirm: "This clears the client data and every output (your key, prompts and order stay). Continue?",
     newClientDone: "Ready for a new client",
-    progress: "Generating"
+    progress: "Generating",
+    distributing: "Splitting the data across sections...",
+    splitFailed: "The split didn't return readable JSON. Try Generate all again.",
+    splitEmpty: "Nothing was distributed to any section. Check the client data.",
+    skipped: "No data",
+    skippedHint: "No data for this section in the split — it won't be generated.",
+    showSplit: "Show the distributed slice",
+    skipNote: "skipped",
+    splitPreviewEmpty: "No split yet. Hit Generate all, or Generate on a card."
   }
 };
 
@@ -419,11 +439,12 @@ let state = {
   apiKey: "", model: "gemini-helium", tab: "ar",
   client: { data: "", job: "", field: "", notes: "" },
   order: DEFAULT_ORDER.slice(),
+  split: {},
   sec: {}
 };
 
 SECTIONS.forEach(s => {
-  state.sec[s.id] = { data: "", prompt: { ar: defaultPrompt(s.id, "ar"), en: defaultPrompt(s.id, "en") }, out: { ar: "", en: "" } };
+  state.sec[s.id] = { prompt: { ar: defaultPrompt(s.id, "ar"), en: defaultPrompt(s.id, "en") }, out: { ar: "", en: "" } };
 });
 
 const ui = {};          // id -> element refs
@@ -450,6 +471,9 @@ function load() {
       if (typeof p.apiKey === "string") state.apiKey = p.apiKey;
       if (typeof p.model === "string") state.model = p.model;
       if (p.tab === "en" || p.tab === "ar") state.tab = p.tab;
+      if (p.split && typeof p.split === "object" && !Array.isArray(p.split)) {
+        Object.keys(p.split).forEach(k => { if (secMeta(k) && typeof p.split[k] === "string") state.split[k] = p.split[k]; });
+      }
       if (p.client) state.client = Object.assign(state.client, p.client);
       if (Array.isArray(p.order) && p.order.length) {
         const seen = new Set();
@@ -461,7 +485,6 @@ function load() {
         Object.keys(p.sec).forEach(id => {
           if (!state.sec[id]) return;
           const src = p.sec[id] || {};
-          if (typeof src.data === "string") state.sec[id].data = src.data;
           if (src.prompt) { if (typeof src.prompt.ar === "string") state.sec[id].prompt.ar = src.prompt.ar; if (typeof src.prompt.en === "string") state.sec[id].prompt.en = src.prompt.en; }
           if (src.out) { if (typeof src.out.ar === "string") state.sec[id].out.ar = src.out.ar; if (typeof src.out.en === "string") state.sec[id].out.en = src.out.en; }
         });
@@ -536,13 +559,6 @@ function buildCards() {
     promptEl.rows = 7;
     promptEl.spellcheck = false;
 
-    const dLabel = document.createElement("label");
-    dLabel.dataset.i18n = "sectionDataLabel";
-    dLabel.style.marginTop = "4px";
-    const dataEl = document.createElement("textarea");
-    dataEl.className = "sdata";
-    dataEl.rows = 2;
-
     const oLabel = document.createElement("label");
     oLabel.dataset.i18n = "outputLabel";
     oLabel.style.marginTop = "4px";
@@ -550,18 +566,22 @@ function buildCards() {
     outEl.className = "out";
     outEl.rows = 6;
 
-    body.append(pLabelRow, promptEl, dLabel, dataEl, oLabel, outEl);
+    const splitView = document.createElement("details");
+    splitView.className = "splitview";
+    const splitSummary = document.createElement("summary");
+    splitSummary.dataset.i18n = "showSplit";
+    const splitPre = document.createElement("pre");
+    splitPre.className = "splittext";
+    splitView.append(splitSummary, splitPre);
+
+    body.append(pLabelRow, promptEl, oLabel, outEl, splitView);
     li.append(head, body);
     list.append(li);
 
-    ui[id] = { li, grip, title, badge, pin, status, genBtn, promptEl, dataEl, outEl, body };
+    ui[id] = { li, grip, title, badge, pin, status, genBtn, promptEl, outEl, body, splitView, splitPre };
 
     promptEl.addEventListener("input", () => {
       state.sec[id].prompt[state.tab] = promptEl.value;
-      saveSoon();
-    });
-    dataEl.addEventListener("input", () => {
-      state.sec[id].data = dataEl.value;
       saveSoon();
     });
     outEl.addEventListener("input", () => {
@@ -640,17 +660,39 @@ function applyLang() {
     ref.genBtn.textContent = t("generate");
     ref.pin.textContent = meta.pinned ? t("pinned") : "";
     ref.promptEl.value = state.sec[meta.id].prompt[lang];
-    ref.dataEl.value = state.sec[meta.id].data;
-    ref.dataEl.placeholder = t("sectionDataHint");
     ref.outEl.value = state.sec[meta.id].out[lang];
     ref.outEl.dir = lang === "ar" ? "rtl" : "ltr";
     ref.promptEl.dir = "auto";
   });
 
-  SECTIONS.forEach(meta => { const ref = ui[meta.id]; if (ref) { ref.status.textContent = ""; ref.status.className = "status"; } });
+  const hasSplit = Object.keys(state.split).some(k => (state.split[k] || "").trim());
+  SECTIONS.forEach(meta => {
+    const ref = ui[meta.id];
+    if (!ref) return;
+    const empty = hasSplit && !sliceFor(meta.id);
+    ref.status.textContent = empty ? t("skipped") : "";
+    ref.status.className = "status";
+    ref.outEl.placeholder = empty ? t("skippedHint") : "";
+  });
   setStatus(state.apiKey ? t("savedLocal") : t("needKey"), state.apiKey ? "" : "err");
 
+  refreshSplitViews();
   updateFinal();
+}
+
+function refreshSplitViews() {
+  SECTIONS.forEach(meta => {
+    const ref = ui[meta.id];
+    if (!ref) return;
+    const slice = (state.split[meta.id] || "").trim();
+    if (slice) {
+      ref.splitView.hidden = false;
+      ref.splitPre.textContent = slice;
+    } else {
+      ref.splitView.hidden = true;
+      ref.splitPre.textContent = "";
+    }
+  });
 }
 
 function updateFinal() {
@@ -708,15 +750,22 @@ function buildSystem(lang) {
     "Never invent any information, number, employer or date that is not in the client data, and never drop data that is there.";
 }
 
+const DERIVED = new Set(["summary", "headline", "skills"]);   // sections built from the whole picture
+
+function sliceFor(id) {
+  const slice = (state.split[id] || "").trim();
+  if (slice) return slice;
+  if (DERIVED.has(id)) return (state.client.data || "").trim();  // derived sections always have source material
+  return "";
+}
+
 function buildInput(id, lang) {
   const s = state.sec[id];
   const prompt = (s.prompt[lang] || "").trim();
-  const own = (s.data || "").trim();
-  const data = own || (state.client.data || "").trim();
   const L = lang === "ar";
   const parts = [prompt, "", "---", ""];
-  parts.push(L ? "بيانات العميل:" : "Client data:");
-  parts.push(data);
+  parts.push(L ? "بيانات هذا القسم:" : "Data for this section:");
+  parts.push(sliceFor(id));
   if ((state.client.job || "").trim()) parts.push((L ? "الوظيفة المستهدفة: " : "Target job: ") + state.client.job.trim());
   if ((state.client.field || "").trim()) parts.push((L ? "المجال المستهدف: " : "Target field: ") + state.client.field.trim());
   if ((state.client.notes || "").trim()) parts.push((L ? "ملاحظات: " : "Notes: ") + state.client.notes.trim());
@@ -804,6 +853,60 @@ async function callModel(system, input) {
   return text;
 }
 
+/* ---------- distributing the raw data ---------- */
+
+function buildSplitSystem(lang) {
+  if (lang === "ar") {
+    return "أنت بتقسّم بيانات سيرة ذاتية خام على أقسامها. انقل النص حرفيًا زي ما هو، من غير أي تعديل أو إعادة صياغة أو ترجمة، وارجع JSON صحيح فقط بدون أي كلام أو علامات كود.";
+  }
+  return "You split raw CV data into its sections. Copy the text verbatim — no edits, no rewriting, no translation — and return valid JSON only, with no prose and no code fences.";
+}
+
+function buildSplitInput(lang) {
+  const L = lang === "ar";
+  const ids = SECTIONS.map(s => s.id).join(", ");
+  const rules = L
+    ? "وزّع البيانات الخام دي على أقسام السيرة الذاتية. انقل الجزء الخاص بكل قسم حرفيًا زي ما هو في البيانات، من غير إعادة صياغة أو تلخيص أو تعديل، ومن غير ما تضيف أي معلومة أو رقم أو تاريخ مش موجود. ولو مفيش في البيانات أي حاجة تخص قسم، خلي قيمته نص فاضي \"\".\n" +
+      "الملخص والهيدلاين والمهارات: لو مفيش لهم جزء واضح في البيانات سيبهم فاضيين.\n" +
+      "رجّع JSON فقط، مفاتيحه الأقسام دي بالظبط: " + ids + "\nوكل مفتاح قيمته النص الخام اللي يخص القسم ده."
+    : "Split this raw data into CV sections. Copy each section's text verbatim from the data — no rewriting, summarizing or editing, and add no fact, number or date that is not there. If a section has no data, give it an empty string \"\".\n" +
+      "Summary, headline and skills: leave them empty when the data has no clear part for them.\n" +
+      "Return JSON only, with exactly these keys: " + ids + "\nEach key maps to that section's raw text.";
+  return [rules, "", (L ? "البيانات الخام:" : "Raw data:"), (state.client.data || "")].join("\n");
+}
+
+function parseSplit(text) {
+  const cleaned = String(text).replace(/```json|```/g, "").trim();
+  const a = cleaned.indexOf("{");
+  const b = cleaned.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  let obj;
+  try { obj = JSON.parse(cleaned.slice(a, b + 1)); } catch (e) { return null; }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const out = {};
+  let any = false;
+  SECTIONS.forEach(sec => {
+    let v = obj[sec.id];
+    if (v === undefined) v = obj[sec.ar];
+    if (v === undefined) v = obj[sec.en];
+    if (Array.isArray(v)) v = v.join("\n");
+    if (v && typeof v === "object") v = JSON.stringify(v);
+    out[sec.id] = typeof v === "string" ? v.trim() : "";
+    if (out[sec.id]) any = true;
+  });
+  return any ? out : null;
+}
+
+async function distribute(lang) {
+  const text = await callModel(buildSplitSystem(lang), buildSplitInput(lang));
+  const split = parseSplit(text);
+  if (!split) throw new ApiError("splitFailed");
+  state.split = split;
+  save();
+  refreshSplitViews();
+  return split;
+}
+
 function errMessage(err) {
   if (err instanceof ApiError) return t(err.key) + (err.detail && err.key === "errGeneric" ? " (" + err.detail + ")" : "");
   if (err && (err.name === "TypeError" || err instanceof TypeError)) return t("errNet");
@@ -824,18 +927,38 @@ function setBusy(on) {
   Object.keys(ui).forEach(id => { ui[id].genBtn.disabled = on; });
 }
 
+async function ensureSplit(lang) {
+  const has = Object.keys(state.split).some(k => (state.split[k] || "").trim());
+  if (has) return state.split;
+  setStatus(t("distributing"));
+  return await distribute(lang);
+}
+
 async function generateSection(id) {
   if (busy) return;
   if (needKeyOrData()) return;
   const lang = state.tab;
   setBusy(true);
-  setCardStatus(id, t("generating"));
   ui[id].genBtn.innerHTML = '<span class="spin"></span>' + t("generate");
   try {
+    if (!Object.keys(state.split).some(k => (state.split[k] || "").trim())) {
+      setStatus(t("distributing"));
+      setCardStatus(id, t("distributing"));
+      await distribute(lang);
+    }
+    if (!sliceFor(id)) {
+      setCardStatus(id, t("skipped"));
+      setStatus(t("skipped") + " — " + secTitle(id, lang), "err");
+      toast(t("skipped"));
+      return;
+    }
+    setStatus(t("progress") + " — " + secTitle(id, lang));
+    setCardStatus(id, t("generating"));
     const text = await callModel(buildSystem(lang), buildInput(id, lang));
     state.sec[id].out[lang] = text;
     if (state.tab === lang) ui[id].outEl.value = text;
     setCardStatus(id, t("done"), "ok");
+    setStatus(t("done"), "ok");
     updateFinal();
     save();
   } catch (err) {
@@ -853,9 +976,25 @@ async function generateAll() {
   const lang = state.tab;
   const ids = state.order.slice();
   setBusy(true);
-  let ok = 0, failed = 0;
+  let ok = 0, failed = 0, skipped = 0;
+  try {
+    setStatus(t("distributing"));
+    await distribute(lang);
+  } catch (err) {
+    setStatus(errMessage(err), "err");
+    setBusy(false);
+    return;
+  }
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
+    if (!sliceFor(id)) {
+      skipped++;
+      state.sec[id].out[lang] = "";
+      if (state.tab === lang) ui[id].outEl.value = "";
+      setCardStatus(id, t("skipped"));
+      updateFinal();
+      continue;
+    }
     setStatus(t("progress") + " " + (i + 1) + "/" + ids.length + " — " + secTitle(id, lang));
     setCardStatus(id, t("generating"));
     try {
@@ -874,8 +1013,9 @@ async function generateAll() {
     }
   }
   setBusy(false);
-  if (failed === 0) setStatus(t("done") + " — " + ok + "/" + ids.length, "ok");
-  else if (ok > 0) setStatus(t("done") + " " + ok + "/" + ids.length, "err");
+  const parts = [t("done") + " — " + ok + "/" + ids.length];
+  if (skipped) parts.push(skipped + " " + t("skipNote"));
+  setStatus(parts.join(" · "), failed ? "err" : "ok");
 }
 
 /* ---------- suggest order ---------- */
@@ -902,8 +1042,8 @@ async function suggestOrder() {
     (L ? "المجال المستهدف: " : "Target field: ") + (state.client.field || "—"),
     (L ? "ملاحظات: " : "Notes: ") + (state.client.notes || "—"), "",
     (L ? "بيانات العميل:" : "Client data:"), (state.client.data || "").slice(0, 6000), "",
-    (L ? "قسم الخبرات المولّد:" : "Generated experience:"), (state.sec.experience.out[lang] || state.sec.experience.data || "—"),
-    (L ? "قسم التعليم:" : "Education:"), (state.sec.education.out[lang] || state.sec.education.data || "—")
+    (L ? "قسم الخبرات المولّد:" : "Generated experience:"), (state.sec.experience.out[lang] || state.split.experience || "—"),
+    (L ? "قسم التعليم:" : "Education:"), (state.sec.education.out[lang] || state.split.education || "—")
   ].join("\n");
 
   setBusy(true);
@@ -1036,8 +1176,8 @@ function renderReview(text) {
 function resetClient() {
   if (!confirm(t("newClientConfirm"))) return;
   state.client = { data: "", job: "", field: "", notes: "" };
+  state.split = {};
   SECTIONS.forEach(s => {
-    state.sec[s.id].data = "";
     state.sec[s.id].out = { ar: "", en: "" };
   });
   save();
@@ -1084,7 +1224,12 @@ function bind() {
   });
   $("#model").addEventListener("change", e => { state.model = e.target.value; save(); });
 
-  $("#clientData").addEventListener("input", e => { state.client.data = e.target.value; saveSoon(); });
+  $("#clientData").addEventListener("input", e => {
+    state.client.data = e.target.value;
+    state.split = {};            // data changed: the old split no longer matches
+    refreshSplitViews();
+    saveSoon();
+  });
   $("#targetJob").addEventListener("input", e => { state.client.job = e.target.value; saveSoon(); });
   $("#targetField").addEventListener("input", e => { state.client.field = e.target.value; saveSoon(); });
   $("#notes").addEventListener("input", e => { state.client.notes = e.target.value; saveSoon(); });
