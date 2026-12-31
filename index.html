@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مولّد أقسام السيرة الذاتية</title>
+<style>
+:root{
+  --bg:#f4f6fa; --card:#ffffff; --ink:#151a21; --muted:#66707d; --line:#e2e7ef;
+  --accent:#0f766e; --accent-soft:#e6f4f1; --accent-2:#0b5f59;
+  --warn:#8a5a00; --warn-bg:#fff6e0; --warn-line:#f0d69a;
+  --err:#a3231b; --err-bg:#fdeceb; --ok:#166534; --ok-bg:#e8f6ec;
+  --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 8px 24px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:"Segoe UI","Noto Naskh Arabic","Dubai",Tahoma,Arial,sans-serif;
+  font-size:15px; line-height:1.6; padding-bottom:96px;
+}
+html[dir="ltr"] body{font-family:"Segoe UI",Inter,Arial,sans-serif}
+h1,h2,h3{margin:0;font-weight:700}
+button{font-family:inherit;font-size:14px;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 14px;transition:.15s}
+button:hover:not(:disabled){border-color:#c3ccd9;background:#fafbfd}
+button:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{font-family:inherit;font-size:14px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+textarea{resize:vertical;line-height:1.7}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,118,110,.12)}
+label{display:block;font-size:13px;font-weight:600;color:#39424f;margin-bottom:6px}
+
+.topbar{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,var(--accent),#14b8a6);color:#fff;display:grid;place-items:center;font-weight:800;letter-spacing:.5px;font-size:15px}
+.brand h1{font-size:17px}
+.brand .sub{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.keys{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.keys .field{min-width:170px}
+.keys .field.key{min-width:250px}
+.keywrap{display:flex;gap:6px}
+.keywrap input{flex:1}
+.keywrap button{padding:8px 10px;white-space:nowrap}
+
+.notice{margin:14px 22px 0;padding:10px 14px;border-radius:12px;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);font-size:13px}
+.tabs{display:flex;gap:6px;padding:14px 22px 0;max-width:1180px;margin:0 auto;align-items:center;flex-wrap:wrap}
+.tab{padding:9px 22px;border-radius:999px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:14px}
+.tab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs .spacer{flex:1}
+.tabs .tiny{font-size:12.5px;color:var(--muted)}
+
+main{max-width:1180px;margin:0 auto;padding:14px 22px 30px;display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px}
+.panel-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.panel-head h2{font-size:15.5px}
+.panel-head .hint{font-size:12.5px;color:var(--muted)}
+.panel-head .spacer{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid.one{grid-template-columns:1fr}
+.grid.three{grid-template-columns:1fr 1fr 1fr}
+@media(max-width:760px){.grid,.grid.three{grid-template-columns:1fr}}
+
+#cards{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.card{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.card.pinned{border-color:#bfe0da;background:linear-gradient(180deg,#f7fdfc,#fff)}
+.card.dragging{opacity:.45}
+.card.over{box-shadow:0 0 0 2px var(--accent) inset}
+.card-head{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fbfcfe;border-bottom:1px solid var(--line)}
+.card.pinned .card-head{background:#f1faf8}
+.grip{cursor:grab;color:#9aa4b2;font-size:17px;line-height:1;padding:2px 4px;user-select:none;border-radius:6px}
+.grip:hover{background:#eef2f7;color:#5b6674}
+.grip.hidden{visibility:hidden}
+.card-title{font-size:14.5px;font-weight:700;flex:0 0 auto}
+.badge{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#eef2f7;color:#55606e;border:1px solid #e2e7ef;white-space:nowrap}
+.badge.own{background:var(--accent-soft);color:var(--accent-2);border-color:#bfe0da}
+.badge.pin{background:#fff3d6;color:#8a5a00;border-color:#f0d69a}
+.badge.hidden{display:none}
+.card-head .spacer{flex:1}
+.status{font-size:12.5px;color:var(--muted);min-width:60px;text-align:left}
+.status.ok{color:var(--ok)} .status.err{color:var(--err)}
+.btn-gen{padding:6px 14px;background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.btn-gen:hover:not(:disabled){background:var(--accent-2);border-color:var(--accent-2)}
+.card-body{padding:12px;display:flex;flex-direction:column;gap:10px}
+.card-body.collapsed{display:none}
+.rowlabel{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rowlabel label{margin:0}
+.link{background:none;border:none;color:var(--accent);font-size:12.5px;padding:0;text-decoration:underline;cursor:pointer}
+textarea.prompt{background:#fcfdff;font-size:13px;color:#2b333d}
+textarea.out{background:#fbfefb}
+.small{font-size:12.5px;color:var(--muted)}
+
+.actionbar{position:fixed;inset-inline:0;bottom:0;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-top:1px solid var(--line);padding:12px 22px;display:flex;gap:10px;align-items:center;z-index:30;flex-wrap:wrap}
+.actionbar .primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.actionbar .primary:hover:not(:disabled){background:var(--accent-2)}
+.actionbar .spacer{flex:1}
+.actionbar .bar-status{font-size:13px;color:var(--muted)}
+.actionbar .bar-status.err{color:var(--err)}
+.actionbar .bar-status.ok{color:var(--ok)}
+
+pre#finalText{margin:0;white-space:pre-wrap;word-wrap:break-word;font-family:inherit;font-size:14px;line-height:1.85;background:#fbfcfe;border:1px dashed var(--line);border-radius:10px;padding:14px;min-height:80px;max-height:420px;overflow:auto}
+pre#finalText:empty::before{content:"لسه مفيش ناتج. ولّد الأقسام الأول.";color:#98a2b3;font-size:13px}
+pre#finalText[dir="ltr"]{font-family:"Segoe UI",Arial,sans-serif}
+
+.panel.hidden{display:none}
+#orderBox .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{font-size:12.5px;padding:5px 10px;border-radius:999px;background:#eef2f7;border:1px solid var(--line)}
+.chip:first-child{background:var(--accent-soft);border-color:#bfe0da;color:var(--accent-2)}
+#reviewList{margin:8px 0 0;padding-inline-start:20px}
+#reviewList li{margin-bottom:8px}
+#reviewList .cat{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:999px;background:#fdeceb;color:var(--err);margin-inline-end:6px}
+.toast{position:fixed;bottom:88px;inset-inline-start:50%;transform:translateX(-50%);background:#151a21;color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:.25s;z-index:60}
+.toast.show{opacity:1}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-inline-end:6px}
+.spin.dark{border-color:rgba(15,118,110,.25);border-top-color:var(--accent)}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">CV</div>
+    <div>
+      <h1 data-i18n="appTitle">مولّد أقسام السيرة الذاتية</h1>
+      <p class="sub" data-i18n="appSub">برومبتاتك زي ما هي، أقسام مرتبة، وناتج نصي جاهز للنسخ في Word</p>
+    </div>
+  </div>
+  <div class="keys">
+    <div class="field key">
+      <label for="apiKey" data-i18n="apiKeyLabel">Gemini API Key</label>
+      <div class="keywrap">
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
+        <button id="toggleKey" type="button" data-i18n="show">إظهار</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="model" data-i18n="modelLabel">الموديل</label>
+      <select id="model">
+        <option value="gemini-helium">gemini-helium</option>
+        <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<div class="notice" data-i18n="keyNotice">المفتاح بيتحفظ في متصفحك بس (localStorage على الجهاز ده)، ومش بيتبعت لأي جهة غير Google Gemini API. أي حد يفتح الملف على نفس الجهاز يقدر يوصله، فلو حسّيت إنه اتكشف اعمله حذف من AI Studio واعمل واحد جديد.</div>
+
+<div class="tabs">
+  <button class="tab active" id="tabAr" type="button">عربي</button>
+  <button class="tab" id="tabEn" type="button">English</button>
+  <div class="spacer"></div>
+  <span class="tiny" id="tabHint" data-i18n="tabHint">التاب بيغيّر اتجاه الصفحة ولغة الناتج ونسخة البرومبت لكل قسم.</span>
+</div>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="clientTitle">بيانات العميل</h2>
+      <span class="hint" data-i18n="clientHint">الصق البيانات الخام زي ما العميل بعتها. الأقسام بتسحب منها.</span>
+    </div>
+    <div class="grid one">
+      <div>
+        <label for="clientData" data-i18n="clientDataLabel">بيانات العميل (نص حر)</label>
+        <textarea id="clientData" rows="9" placeholder="الصق هنا بيانات العميل: الخبرات، التعليم، الدورات، المهارات، أي حاجة بعتها."></textarea>
+      </div>
+    </div>
+    <div class="grid three" style="margin-top:12px">
+      <div>
+        <label for="targetJob" data-i18n="jobLabel">الوظيفة المستهدفة</label>
+        <input id="targetJob" type="text" placeholder="مثال: Operations Manager">
+      </div>
+      <div>
+        <label for="targetField" data-i18n="fieldLabel">المجال المستهدف</label>
+        <input id="targetField" type="text" placeholder="مثال: إدارة العمليات / التجزئة">
+      </div>
+      <div>
+        <label for="notes" data-i18n="notesLabel">ملاحظات</label>
+        <input id="notes" type="text" placeholder="أي توجه أو قيود من العميل">
+      </div>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="orderBox">
+    <div class="panel-head">
+      <h2 data-i18n="orderTitle">ترتيب مقترح</h2>
+      <span class="hint" data-i18n="orderHint">الملخص بيفضل أول واحد دايمًا. اقبل أو عدّل بالسحب بعدين.</span>
+      <div class="spacer"></div>
+      <button id="applyOrder" class="primary" data-i18n="applyOrder">تطبيق الترتيب</button>
+      <button id="dismissOrder" data-i18n="dismiss">إلغاء</button>
+    </div>
+    <div class="chips" id="orderChips"></div>
+    <div class="small" id="orderWhy"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="sectionsTitle">الأقسام</h2>
+      <span class="hint" data-i18n="sectionsHint">اسحب من المقبض (⠿) لترتيب الأقسام. الملخص مثبّت أول واحد.</span>
+    </div>
+    <ul id="cards"></ul>
+  </section>
+
+  <section class="panel hidden" id="reviewBox">
+    <div class="panel-head">
+      <h2 data-i18n="reviewTitle">مراجعة التناسق</h2>
+      <span class="hint" data-i18n="reviewHint">ملاحظات بس — مفيش أي تعديل تلقائي.</span>
+      <div class="spacer"></div>
+      <button id="closeReview" data-i18n="close">إغلاق</button>
+    </div>
+    <ul id="reviewList"></ul>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 data-i18n="outputTitle">الناتج النهائي</h2>
+      <span class="hint" data-i18n="outputHint">نص عادي بترتيب الأقسام اللي اخترته، بعناوين الأقسام.</span>
+      <div class="spacer"></div>
+      <button id="copyOutTop" data-i18n="copy">نسخ الناتج</button>
+    </div>
+    <pre id="finalText" dir="rtl"></pre>
+  </section>
+</main>
+
+<div class="actionbar">
+  <button id="genAll" class="primary" type="button"><span data-i18n="genAll">توليد الكل</span></button>
+  <button id="suggestOrder" type="button" data-i18n="suggestOrder">اقترح ترتيب</button>
+  <button id="reviewBtn" type="button" data-i18n="review">مراجعة تناسق</button>
+  <button id="newClient" type="button" data-i18n="newClient">عميل جديد</button>
+  <div class="spacer"></div>
+  <span class="bar-status" id="barStatus"></span>
+  <button id="copyOut" class="primary" type="button" data-i18n="copy">نسخ الناتج</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PROMPTS = {
+ "summary": "STEP 1 — INTERNAL ANALYSIS\n\nBefore drafting, identify:\n- The candidate's most accurate professional identity\n- Relevant years of experience\n- The target career direction\n- 6–10 important keywords/competencies from the target field\n- The candidate's strongest evidence relevant to the target\n- Transferable skills if the target differs from previous roles\n- Claims or keywords that would be inaccurate or unsupported\n\nDo not invent missing information.\n\nSTEP 2 — WRITE THE SUMMARY\n\nWrite approximately 65 words in exactly 3 sentences:\n\nSentence 1: Professional identity + relevant experience + primary domain.\nSentence 2: 4–6 high-value capabilities most relevant to the target role.\nSentence 3: Professional value + connection to the target function/career direction.\n\nSTYLE RULES:\nNatural professional English\nATS-friendly terminology\nConcise and specific\nNo keyword stuffing\nNo generic motivational language\nNo unsupported claims\nNo invented metrics or achievements\nNo repetition\nNo first-person pronouns\nNo \"seeking a challenging position\"\nNo \"hardworking,\" \"highly motivated,\" \"results-driven,\" or similar filler unless specifically supported by evidence\nDo not repeat the Skills section mechanically\nDo not overstate seniority\nDo not describe the candidate as experienced in a field where they only have training, internship, or academic exposure\nPrioritize relevance to the target over completeness of career history\n\nFINAL OUTPUT:\nReturn only the finished 65 word Professional Summary.",
+ "exp_en": "I want each experience rebuilt professionally, with different wording and action verbs from the original data, with a logical ordering of duties within each role, and with duties rephrased and rebuilt for each role to suit the target job or target fields.\n\nExperience bullets must be impact-based, not mere description, and aligned to the direction.\n\nThe number of bullets per role must suit the weight of that role relative to the direction and also suit the length of the experience; do not overdo the number of bullets.\n\nEach bullet should be about 95–100 characters.\n\nUse simple past tense for finished roles, and simple present tense for current roles still held.\n\nلا يكون هناك تكرار أو تداخل في مهام الخبرات.",
+ "exp_ar": "أريد إعادة بناء كل خبرة باحترافية، وبكلمات وصياغة مختلفة عن البيانات الأصلية، وبترتيب منطقي للمهام داخل الوظيفة الواحدة، وبإعادة صياغة وبناء المهام لكل وظيفة بما يتناسب مع الوظيفة المستهدفة أو المجالات المستهدفة.\n\nتكون مهام الخبرات مبنية على الأثر لا مجرد الوصف، ومناسبة للتوجه.\n\nويكون عدد نقاط كل خبرة مناسبًا لقيمة الخبرة بالنسبة للتوجه، وأيضًا مناسبًا لمدة الخبرة، ولا تبالغ في عدد النقاط.\n\nويكون طول كل مهمة في حدود 12-14 كلمة.\nوتكون المهام الوظيفية تبدأ بمصدر وليس بفعل.\n\nلا يكون هناك تكرار أو تداخل في مهام الخبرات.",
+ "skills": "قم بتنسيق قسم المهارات بنمط القائمة الأفقية المُصنّفة (Categorized Horizontal List)، بحيث يكون في 3 فئات/تصنيفات، وكل تصنيف في سطر أفقي واحد مفصولًا بعلامة ( | ) لتوفير المساحة وتوافق الـ ATS.\n\nواجعل المهارات مناسبة للوظيفة أو المجال الوظيفي المستهدف إذا كان محددًا، أو مناسبة للخبرات والتعليم.\n\nلا تستعمل الدورات في كتابة أسماء المهارات.\n\nشكل التنسيق:\nاسم الفئة: اسم المهارة | اسم المهارة | اسم المهارة .. وهكذا للفئة الثانية والثالثة، الفئات تحت بعض.\n\nولا أريد تكرار أو تداخل بين الفئات، ولا حشو كلمات مفتاحية.",
+ "headline": "هيدلاين مناسب للتوجه الوظيفي، متوسط الطول، ولا يوحي بخبرة غير موجودة أو مسمى وظيفي غير واقعي."
+};
+
+const STORE_KEY = "cvSectionsTool.v1";
+
+const I18N = {
+  ar: {
+    appTitle: "مولّد أقسام السيرة الذاتية",
+    appSub: "برومبتاتك زي ما هي، أقسام مرتبة، وناتج نصي جاهز للنسخ في Word",
+    apiKeyLabel: "Gemini API Key",
+    modelLabel: "الموديل",
+    show: "إظهار", hide: "إخفاء",
+    keyNotice: "المفتاح بيتحفظ في متصفحك بس (localStorage على الجهاز ده)، ومش بيتبعت لأي جهة غير Google Gemini API. أي حد يفتح الملف على نفس الجهاز يقدر يوصله، فلو حسّيت إنه اتكشف اعمله حذف من AI Studio واعمل واحد جديد.",
+    clientTitle: "بيانات العميل",
+    clientHint: "الصق البيانات الخام زي ما العميل بعتها. الأقسام بتسحب منها.",
+    clientDataLabel: "بيانات العميل (نص حر)",
+    jobLabel: "الوظيفة المستهدفة",
+    fieldLabel: "المجال المستهدف",
+    notesLabel: "ملاحظات",
+    orderTitle: "ترتيب مقترح",
+    orderHint: "الملخص بيفضل أول واحد دايمًا. اقبل أو عدّل بالسحب بعدين.",
+    applyOrder: "تطبيق الترتيب",
+    dismiss: "إلغاء",
+    sectionsTitle: "الأقسام",
+    sectionsHint: "اسحب من المقبض (⠿) لترتيب الأقسام. الملخص مثبّت أول واحد.",
+    reviewTitle: "مراجعة التناسق",
+    reviewHint: "ملاحظات بس — مفيش أي تعديل تلقائي.",
+    close: "إغلاق",
+    outputTitle: "الناتج النهائي",
+    outputHint: "نص عادي بترتيب الأقسام اللي اخترته، بعناوين الأقسام.",
+    copy: "نسخ الناتج",
+    genAll: "توليد الكل",
+    suggestOrder: "اقترح ترتيب",
+    review: "مراجعة تناسق",
+    generate: "توليد",
+    generating: "بيولّد...",
+    resetPrompt: "استرجاع البرومبت الأصلي",
+    promptLabel: "البرومبت (قابل للتعديل)",
+    sectionDataLabel: "بيانات هذا القسم (اختياري)",
+    sectionDataHint: "لو سيبتها فاضية، هيستخدم بيانات العميل كلها.",
+    outputLabel: "الناتج",
+    badgeOwn: "برومبت مخصوص",
+    badgeGeneral: "برومبت عام",
+    pinned: "مثبّت",
+    emptyOutput: "لسه مفيش ناتج. ولّد الأقسام الأول.",
+    needKey: "حط الـ API Key الأول (فوق على اليمين).",
+    needData: "الصق بيانات العميل الأول.",
+    done: "تم",
+    failed: "فشل",
+    noOutputsForReview: "مفيش أقسام مولّدة تراجعها. ولّد الأول.",
+    copied: "اتنسخ ✔",
+    copyFail: "النسخ مش متاح — حدّد النص وانسخه يدوي.",
+    savedLocal: "بيتحفظ تلقائيًا على جهازك",
+    orderNeedsKey: "الترتيب المقترح محتاج مفتاح API.",
+    tabHint: "التاب بيغيّر اتجاه الصفحة ولغة الناتج ونسخة البرومبت لكل قسم.",
+    apiKeyPlaceholder: "AIza...",
+    clientPlaceholder: "الصق هنا بيانات العميل: الخبرات، التعليم، الدورات، المهارات، أي حاجة بعتها.",
+    jobPlaceholder: "مثال: Operations Manager",
+    fieldPlaceholder: "مثال: إدارة العمليات / التجزئة",
+    notesPlaceholder: "أي توجه أو قيود من العميل",
+    errNoKey: "مفتاح API غير صالح. راجع المفتاح من AI Studio.",
+    errQuota: "تجاوزت الحد المسموح (حصة يومية أو معدل طلبات). استنى شوية أو استخدم موديل تاني.",
+    errModel: "الموديل غير متاح لحسابك. جرّب موديل تاني من القائمة.",
+    errNet: "مشكلة شبكة: مفيش اتصال بالسيرفر. راجع الإنترنت وجرّب تاني.",
+    errServer: "السيرفر رد بخطأ مؤقت. جرّب تاني بعد لحظات.",
+    errBlocked: "الموديل رفض يطلّع الناتج (محتوى مرفوض). عدّل البيانات وجرّب.",
+    errEmpty: "الموديل رجع ناتج فاضي. جرّب تاني.",
+    errGeneric: "حصل خطأ غير متوقع.",
+    newClient: "عميل جديد",
+    newClientConfirm: "هيمسح بيانات العميل وكل النواتج (المفتاح والبرومبتات والترتيب هيفضلوا زي ما هم). نكمل؟",
+    newClientDone: "جاهز لعميل جديد",
+    progress: "بيولّد"
+  },
+  en: {
+    appTitle: "CV Sections Generator",
+    appSub: "Your prompts as written, ordered sections, plain text ready to paste into Word",
+    apiKeyLabel: "Gemini API key",
+    modelLabel: "Model",
+    show: "Show", hide: "Hide",
+    keyNotice: "The key is stored in this browser only (localStorage on this device) and is sent to nothing but the Google Gemini API. Anyone who opens this file on this machine can read it — if it leaks, delete it in AI Studio and create a new one.",
+    clientTitle: "Client data",
+    clientHint: "Paste the raw data the client sent. Sections pull from it.",
+    clientDataLabel: "Client data (free text)",
+    jobLabel: "Target job",
+    fieldLabel: "Target field",
+    notesLabel: "Notes",
+    orderTitle: "Suggested order",
+    orderHint: "The summary always stays first. Accept it, or drag cards later.",
+    applyOrder: "Apply order",
+    dismiss: "Cancel",
+    sectionsTitle: "Sections",
+    sectionsHint: "Drag the handle (⠿) to reorder. The summary is pinned first.",
+    reviewTitle: "Consistency review",
+    reviewHint: "Notes only — nothing is edited automatically.",
+    close: "Close",
+    outputTitle: "Final output",
+    outputHint: "Plain text in your chosen order, with section headings.",
+    copy: "Copy output",
+    genAll: "Generate all",
+    suggestOrder: "Suggest order",
+    review: "Consistency review",
+    generate: "Generate",
+    generating: "Generating...",
+    resetPrompt: "Restore original prompt",
+    promptLabel: "Prompt (editable)",
+    sectionDataLabel: "This section's data (optional)",
+    sectionDataHint: "Leave empty to use the whole client data.",
+    outputLabel: "Output",
+    badgeOwn: "Custom prompt",
+    badgeGeneral: "General prompt",
+    pinned: "Pinned",
+    emptyOutput: "No output yet. Generate the sections first.",
+    needKey: "Add your API key first (top right).",
+    needData: "Paste the client data first.",
+    done: "Done",
+    failed: "Failed",
+    noOutputsForReview: "No generated sections to review yet.",
+    copied: "Copied ✔",
+    copyFail: "Clipboard unavailable — select the text and copy manually.",
+    savedLocal: "Saved on this device automatically",
+    orderNeedsKey: "Order suggestion needs an API key.",
+    tabHint: "The tab sets page direction, output language and each section's prompt version.",
+    apiKeyPlaceholder: "AIza...",
+    clientPlaceholder: "Paste the client data here: experience, education, courses, skills — whatever they sent.",
+    jobPlaceholder: "e.g. Operations Manager",
+    fieldPlaceholder: "e.g. Operations / Retail",
+    notesPlaceholder: "Any direction or constraints from the client",
+    errNoKey: "Invalid API key. Check it in AI Studio.",
+    errQuota: "Rate limit or daily quota reached. Wait a bit, or switch model.",
+    errModel: "This model isn't available for your account. Try another one.",
+    errNet: "Network problem: couldn't reach the server. Check your connection and retry.",
+    errServer: "The server returned a temporary error. Try again in a moment.",
+    errBlocked: "The model refused to produce output (blocked content). Adjust the data.",
+    errEmpty: "The model returned an empty result. Try again.",
+    errGeneric: "Unexpected error.",
+    newClient: "New client",
+    newClientConfirm: "This clears the client data and every output (your key, prompts and order stay). Continue?",
+    newClientDone: "Ready for a new client",
+    progress: "Generating"
+  }
+};
+
+const GENERAL_AR = "أعد صياغة النص بشكل احترافي ومنظم دون إطالة، وحافظ على كل البيانات الأصلية كما هي (التواريخ، الجهات، المسميات، الأرقام). لا تضف أي معلومة أو إنجاز أو رقم غير موجود في البيانات. لا تحذف شيئًا من البيانات. الناتج نقاط أو أسطر قصيرة فقط.";
+const EDU_EXTRA = "قسم التعليم: نظّم الدرجة والجامعة والتواريخ كما هي تمامًا، من غير أي تغيير في المسميات أو التواريخ.";
+const COURSES_EXTRA = "قسم الدورات والشهادات: كل دورة في سطر واحد بالتنسيق ده بالظبط: اسم الدورة أو الشهادة | اسم الجهة | عدد الساعات إن وُجد وإن كان له قيمة | التاريخ. التزم بالبيانات الموجودة حرفيًا، وممنوع تضيف جهة أو تاريخ أو عدد ساعات مش موجود، وممنوع تحذف أي دورة.";
+
+const SECTIONS = [
+  { id: "summary",      ar: "الملخص المهني",        en: "Professional Summary",      kind: "own",     pinned: true },
+  { id: "headline",     ar: "الهيدلاين",            en: "Headline",                  kind: "own" },
+  { id: "experience",   ar: "الخبرات",              en: "Experience",                kind: "own" },
+  { id: "skills",       ar: "المهارات",             en: "Skills",                    kind: "own" },
+  { id: "education",    ar: "التعليم",              en: "Education",                 kind: "general" },
+  { id: "courses",      ar: "الدورات والشهادات",    en: "Courses & Certifications",  kind: "general" },
+  { id: "achievements", ar: "الإنجازات",            en: "Achievements",              kind: "general" },
+  { id: "projects",     ar: "المشاريع",             en: "Projects",                  kind: "general" },
+  { id: "volunteering", ar: "التطوع",               en: "Volunteering",              kind: "general" },
+  { id: "activities",   ar: "الأنشطة الصفية",       en: "Extracurricular Activities",kind: "general" }
+];
+
+const DEFAULT_ORDER = SECTIONS.map(s => s.id);
+
+function defaultPrompt(id, lang) {
+  switch (id) {
+    case "headline":   return PROMPTS.headline;
+    case "summary":    return PROMPTS.summary;
+    case "skills":     return PROMPTS.skills;
+    case "experience": return lang === "ar" ? PROMPTS.exp_ar : PROMPTS.exp_en;
+    case "education":  return GENERAL_AR + "\n\n" + EDU_EXTRA;
+    case "courses":    return GENERAL_AR + "\n\n" + COURSES_EXTRA;
+    default:           return GENERAL_AR;
+  }
+}
+
+const $ = s => document.querySelector(s);
+
+let state = {
+  apiKey: "", model: "gemini-helium", tab: "ar",
+  client: { data: "", job: "", field: "", notes: "" },
+  order: DEFAULT_ORDER.slice(),
+  sec: {}
+};
+
+SECTIONS.forEach(s => {
+  state.sec[s.id] = { data: "", prompt: { ar: defaultPrompt(s.id, "ar"), en: defaultPrompt(s.id, "en") }, out: { ar: "", en: "" } };
+});
+
+const ui = {};          // id -> element refs
+let suggestedOrder = null;
+let busy = false;
+
+function t(key) { return (I18N[state.tab] && I18N[state.tab][key]) || I18N.ar[key] || key; }
+function secMeta(id) { return SECTIONS.find(s => s.id === id); }
+function secTitle(id, lang) { const m = secMeta(id); return lang === "ar" ? m.ar : m.en; }
+
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+let saveTimer = null;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 350); }
+
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+  if (!raw) return;
+  try {
+    const p = JSON.parse(raw);
+    if (p && typeof p === "object") {
+      if (typeof p.apiKey === "string") state.apiKey = p.apiKey;
+      if (typeof p.model === "string") state.model = p.model;
+      if (p.tab === "en" || p.tab === "ar") state.tab = p.tab;
+      if (p.client) state.client = Object.assign(state.client, p.client);
+      if (Array.isArray(p.order) && p.order.length) {
+        const seen = new Set();
+        const ord = p.order.filter(id => secMeta(id) && !seen.has(id) && seen.add(id));
+        SECTIONS.forEach(s => { if (!ord.includes(s.id)) ord.push(s.id); });
+        state.order = ord;
+      }
+      if (p.sec) {
+        Object.keys(p.sec).forEach(id => {
+          if (!state.sec[id]) return;
+          const src = p.sec[id] || {};
+          if (typeof src.data === "string") state.sec[id].data = src.data;
+          if (src.prompt) { if (typeof src.prompt.ar === "string") state.sec[id].prompt.ar = src.prompt.ar; if (typeof src.prompt.en === "string") state.sec[id].prompt.en = src.prompt.en; }
+          if (src.out) { if (typeof src.out.ar === "string") state.sec[id].out.ar = src.out.ar; if (typeof src.out.en === "string") state.sec[id].out.en = src.out.en; }
+        });
+      }
+      if (state.sec.summary && state.order[0] !== "summary") {
+        state.order = ["summary"].concat(state.order.filter(x => x !== "summary"));
+      }
+    }
+  } catch (e) { console.warn("stored state unreadable", e); }
+}
+
+
+/* ---------- rendering ---------- */
+
+function buildCards() {
+  const list = $("#cards");
+  list.innerHTML = "";
+  Object.keys(ui).forEach(k => delete ui[k]);
+
+  state.order.forEach(id => {
+    const meta = secMeta(id);
+    const li = document.createElement("li");
+    li.className = "card" + (meta.pinned ? " pinned" : "");
+    li.dataset.id = id;
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+
+    const grip = document.createElement("span");
+    grip.className = "grip" + (meta.pinned ? " hidden" : "");
+    grip.textContent = "⠿";
+    grip.title = "اسحب للترتيب";
+    grip.draggable = !meta.pinned;
+
+    const title = document.createElement("h3");
+    title.className = "card-title";
+
+    const badge = document.createElement("span");
+    badge.className = "badge " + (meta.kind === "own" ? "own" : "general");
+
+    const pin = document.createElement("span");
+    pin.className = "badge pin" + (meta.pinned ? "" : " hidden");
+    pin.textContent = "";
+
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
+
+    const status = document.createElement("span");
+    status.className = "status";
+
+    const genBtn = document.createElement("button");
+    genBtn.className = "btn-gen";
+    genBtn.type = "button";
+
+    head.append(grip, title, badge, pin, spacer, status, genBtn);
+
+    const body = document.createElement("div");
+    body.className = "card-body";
+
+    const pLabelRow = document.createElement("div");
+    pLabelRow.className = "rowlabel";
+    const pLabel = document.createElement("label");
+    pLabel.dataset.i18n = "promptLabel";
+    const reset = document.createElement("button");
+    reset.className = "link";
+    reset.type = "button";
+    reset.dataset.i18n = "resetPrompt";
+    pLabelRow.append(pLabel, reset);
+
+    const promptEl = document.createElement("textarea");
+    promptEl.className = "prompt";
+    promptEl.rows = 7;
+    promptEl.spellcheck = false;
+
+    const dLabel = document.createElement("label");
+    dLabel.dataset.i18n = "sectionDataLabel";
+    dLabel.style.marginTop = "4px";
+    const dataEl = document.createElement("textarea");
+    dataEl.className = "sdata";
+    dataEl.rows = 2;
+
+    const oLabel = document.createElement("label");
+    oLabel.dataset.i18n = "outputLabel";
+    oLabel.style.marginTop = "4px";
+    const outEl = document.createElement("textarea");
+    outEl.className = "out";
+    outEl.rows = 6;
+
+    body.append(pLabelRow, promptEl, dLabel, dataEl, oLabel, outEl);
+    li.append(head, body);
+    list.append(li);
+
+    ui[id] = { li, grip, title, badge, pin, status, genBtn, promptEl, dataEl, outEl, body };
+
+    promptEl.addEventListener("input", () => {
+      state.sec[id].prompt[state.tab] = promptEl.value;
+      saveSoon();
+    });
+    dataEl.addEventListener("input", () => {
+      state.sec[id].data = dataEl.value;
+      saveSoon();
+    });
+    outEl.addEventListener("input", () => {
+      state.sec[id].out[state.tab] = outEl.value;
+      updateFinal();
+      saveSoon();
+    });
+    reset.addEventListener("click", () => {
+      promptEl.value = defaultPrompt(id, state.tab);
+      state.sec[id].prompt[state.tab] = promptEl.value;
+      saveSoon();
+      toast(t("resetPrompt"));
+    });
+    genBtn.addEventListener("click", () => generateSection(id));
+
+    if (!meta.pinned) {
+      grip.addEventListener("dragstart", e => {
+        e.dataTransfer.setData("text/plain", id);
+        e.dataTransfer.effectAllowed = "move";
+        li.classList.add("dragging");
+      });
+      grip.addEventListener("dragend", () => li.classList.remove("dragging"));
+      li.addEventListener("dragover", e => { e.preventDefault(); if (!li.classList.contains("dragging")) li.classList.add("over"); });
+      li.addEventListener("dragleave", () => li.classList.remove("over"));
+      li.addEventListener("drop", e => {
+        e.preventDefault();
+        li.classList.remove("over");
+        const src = e.dataTransfer.getData("text/plain");
+        if (src) moveCard(src, id);
+      });
+    }
+  });
+
+  applyLang();
+}
+
+function moveCard(srcId, targetId) {
+  if (srcId === targetId) return;
+  const meta = secMeta(srcId);
+  if (meta.pinned) return;
+  let ord = state.order.filter(x => x !== srcId);
+  let idx = ord.indexOf(targetId);
+  if (idx < 0) idx = ord.length;
+  if (targetId === "summary") idx = 1;          // never above the pinned summary
+  ord.splice(idx, 0, srcId);
+  if (ord[0] !== "summary") ord = ["summary"].concat(ord.filter(x => x !== "summary"));
+  state.order = ord;
+  save();
+  buildCards();
+}
+
+function applyLang() {
+  const lang = state.tab;
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const k = el.dataset.i18n;
+    if (I18N[lang][k]) el.textContent = I18N[lang][k];
+  });
+
+  $("#apiKey").placeholder = t("apiKeyPlaceholder");
+  $("#clientData").placeholder = t("clientPlaceholder");
+  $("#targetJob").placeholder = t("jobPlaceholder");
+  $("#targetField").placeholder = t("fieldPlaceholder");
+  $("#notes").placeholder = t("notesPlaceholder");
+  $("#tabAr").classList.toggle("active", lang === "ar");
+  $("#tabEn").classList.toggle("active", lang === "en");
+  $("#finalText").dir = lang === "ar" ? "rtl" : "ltr";
+
+  SECTIONS.forEach(meta => {
+    const ref = ui[meta.id];
+    if (!ref) return;
+    ref.title.textContent = secTitle(meta.id, lang);
+    ref.badge.textContent = t(meta.kind === "own" ? "badgeOwn" : "badgeGeneral");
+    ref.genBtn.textContent = t("generate");
+    ref.pin.textContent = meta.pinned ? t("pinned") : "";
+    ref.promptEl.value = state.sec[meta.id].prompt[lang];
+    ref.dataEl.value = state.sec[meta.id].data;
+    ref.dataEl.placeholder = t("sectionDataHint");
+    ref.outEl.value = state.sec[meta.id].out[lang];
+    ref.outEl.dir = lang === "ar" ? "rtl" : "ltr";
+    ref.promptEl.dir = "auto";
+  });
+
+  SECTIONS.forEach(meta => { const ref = ui[meta.id]; if (ref) { ref.status.textContent = ""; ref.status.className = "status"; } });
+  setStatus(state.apiKey ? t("savedLocal") : t("needKey"), state.apiKey ? "" : "err");
+
+  updateFinal();
+}
+
+function updateFinal() {
+  const lang = state.tab;
+  const blocks = [];
+  state.order.forEach(id => {
+    const out = (state.sec[id].out[lang] || "").trim();
+    if (!out) return;
+    blocks.push(secTitle(id, lang) + "\n" + out);
+  });
+  const pre = $("#finalText");
+  pre.textContent = blocks.length ? blocks.join("\n\n") : "";
+  pre.dir = lang === "ar" ? "rtl" : "ltr";
+}
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+}
+
+function setStatus(msg, kind) {
+  const el = $("#barStatus");
+  el.textContent = msg || "";
+  el.className = "bar-status" + (kind ? " " + kind : "");
+}
+
+function setCardStatus(id, msg, kind) {
+  const ref = ui[id];
+  if (!ref) return;
+  ref.status.textContent = msg || "";
+  ref.status.className = "status" + (kind ? " " + kind : "");
+}
+
+
+/* ---------- Gemini API ---------- */
+
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+class ApiError extends Error {
+  constructor(key, detail) { super(key); this.key = key; this.detail = detail || ""; }
+}
+
+function buildSystem(lang) {
+  if (lang === "ar") {
+    return "أنت مساعد كتابة سير ذاتية محترف. نفّذ البرومبت المرفق حرفيًا، وارجع الناتج النهائي فقط بدون أي مقدمة أو شرح أو تعليقات.\n" +
+      "اكتب الناتج بالعربية الفصحى المهنية فقط، حتى لو البرومبت مكتوب بالإنجليزية — وطبّق باقي قواعد الأسلوب فيه زي ما هي (الطول، عدد النقاط، منع الحشو، الدقة).\n" +
+      "لا تخترع أي معلومة أو رقم أو جهة أو تاريخ غير موجود في بيانات العميل، ولا تحذف بيانات موجودة.";
+  }
+  return "You are a professional CV writer. Execute the attached prompt exactly and return only the final output — no preamble, explanation or commentary.\n" +
+    "Write the output in professional English only, even if the prompt is written in Arabic — and apply the rest of its style rules as written (length, bullet counts, no filler, accuracy).\n" +
+    "Never invent any information, number, employer or date that is not in the client data, and never drop data that is there.";
+}
+
+function buildInput(id, lang) {
+  const s = state.sec[id];
+  const prompt = (s.prompt[lang] || "").trim();
+  const own = (s.data || "").trim();
+  const data = own || (state.client.data || "").trim();
+  const L = lang === "ar";
+  const parts = [prompt, "", "---", ""];
+  parts.push(L ? "بيانات العميل:" : "Client data:");
+  parts.push(data);
+  if ((state.client.job || "").trim()) parts.push((L ? "الوظيفة المستهدفة: " : "Target job: ") + state.client.job.trim());
+  if ((state.client.field || "").trim()) parts.push((L ? "المجال المستهدف: " : "Target field: ") + state.client.field.trim());
+  if ((state.client.notes || "").trim()) parts.push((L ? "ملاحظات: " : "Notes: ") + state.client.notes.trim());
+  parts.push("", L ? "الناتج:" : "Output:");
+  return parts.join("\n");
+}
+
+function extractText(j) {
+  let out = "";
+  if (j && Array.isArray(j.steps)) {
+    j.steps.forEach(step => {
+      if (step && step.type === "model_output" && Array.isArray(step.content)) {
+        step.content.forEach(c => { if (c && c.type === "text" && typeof c.text === "string") out += c.text; });
+      }
+    });
+  }
+  if (!out && j && Array.isArray(j.candidates)) {
+    j.candidates.forEach(cand => {
+      const parts = cand && cand.content && cand.content.parts;
+      if (Array.isArray(parts)) parts.forEach(p => { if (p && typeof p.text === "string") out += p.text; });
+    });
+  }
+  if (!out && typeof j.output_text === "string") out = j.output_text;
+  return out.trim();
+}
+
+async function postJson(url, key, body) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify(body)
+  });
+  const raw = await res.text();
+  let json = null;
+  try { json = raw ? JSON.parse(raw) : null; } catch (e) {}
+  return { res, raw, json };
+}
+
+function messageOf(json) {
+  if (!json) return "";
+  if (json.error && json.error.message) return String(json.error.message);
+  return "";
+}
+
+async function callModel(system, input) {
+  const key = (state.apiKey || "").trim();
+  if (!key) throw new ApiError("needKey");
+  const model = state.model;
+
+  let { res, raw, json } = await postJson(API_BASE + "/interactions", key, {
+    model: model,
+    input: input,
+    system_instruction: system
+  });
+
+  // Older/newer surface fallback: if the interactions endpoint is not served for
+  // this model, retry once against the classic generateContent endpoint.
+  if (res.status === 404) {
+    const altUrl = API_BASE + "/models/" + encodeURIComponent(model) + ":generateContent?key=" + encodeURIComponent(key);
+    const alt = await postJson(altUrl, key, {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: input }] }]
+    });
+    res = alt.res; raw = alt.raw; json = alt.json;
+  }
+
+  if (!res.ok) {
+    const msg = messageOf(json) || raw || "";
+    const low = msg.toLowerCase();
+    if (res.status === 400 && (low.includes("api key not valid") || low.includes("api_key_invalid") || low.includes("invalid api key"))) throw new ApiError("errNoKey", msg);
+    if (res.status === 401 || res.status === 403) throw new ApiError("errNoKey", msg);
+    if (res.status === 429) throw new ApiError("errQuota", msg);
+    if (res.status === 404) throw new ApiError("errModel", msg);
+    if (res.status === 400 && (low.includes("not found") || low.includes("not supported") || low.includes("unsupported"))) throw new ApiError("errModel", msg);
+    if (res.status >= 500) throw new ApiError("errServer", msg);
+    throw new ApiError("errGeneric", msg || ("HTTP " + res.status));
+  }
+
+  if (json && (json.status === "failed" || json.status === "cancelled")) throw new ApiError("errBlocked", messageOf(json));
+  const text = extractText(json);
+  if (!text) {
+    if (json && json.promptFeedback && json.promptFeedback.blockReason) throw new ApiError("errBlocked", json.promptFeedback.blockReason);
+    throw new ApiError("errEmpty");
+  }
+  return text;
+}
+
+function errMessage(err) {
+  if (err instanceof ApiError) return t(err.key) + (err.detail && err.key === "errGeneric" ? " (" + err.detail + ")" : "");
+  if (err && (err.name === "TypeError" || err instanceof TypeError)) return t("errNet");
+  return t("errGeneric") + (err && err.message ? " (" + err.message + ")" : "");
+}
+
+function needKeyOrData() {
+  if (!(state.apiKey || "").trim()) { setStatus(t("needKey"), "err"); toast(t("needKey")); return true; }
+  if (!(state.client.data || "").trim()) { setStatus(t("needData"), "err"); toast(t("needData")); return true; }
+  return false;
+}
+
+function setBusy(on) {
+  busy = on;
+  $("#genAll").disabled = on;
+  $("#suggestOrder").disabled = on;
+  $("#reviewBtn").disabled = on;
+  Object.keys(ui).forEach(id => { ui[id].genBtn.disabled = on; });
+}
+
+async function generateSection(id) {
+  if (busy) return;
+  if (needKeyOrData()) return;
+  const lang = state.tab;
+  setBusy(true);
+  setCardStatus(id, t("generating"));
+  ui[id].genBtn.innerHTML = '<span class="spin"></span>' + t("generate");
+  try {
+    const text = await callModel(buildSystem(lang), buildInput(id, lang));
+    state.sec[id].out[lang] = text;
+    if (state.tab === lang) ui[id].outEl.value = text;
+    setCardStatus(id, t("done"), "ok");
+    updateFinal();
+    save();
+  } catch (err) {
+    setCardStatus(id, t("failed"), "err");
+    setStatus(errMessage(err), "err");
+  } finally {
+    ui[id].genBtn.textContent = t("generate");
+    setBusy(false);
+  }
+}
+
+async function generateAll() {
+  if (busy) return;
+  if (needKeyOrData()) return;
+  const lang = state.tab;
+  const ids = state.order.slice();
+  setBusy(true);
+  let ok = 0, failed = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    setStatus(t("progress") + " " + (i + 1) + "/" + ids.length + " — " + secTitle(id, lang));
+    setCardStatus(id, t("generating"));
+    try {
+      const text = await callModel(buildSystem(lang), buildInput(id, lang));
+      state.sec[id].out[lang] = text;
+      if (state.tab === lang) ui[id].outEl.value = text;
+      setCardStatus(id, t("done"), "ok");
+      updateFinal();
+      save();
+      ok++;
+    } catch (err) {
+      failed++;
+      setCardStatus(id, t("failed"), "err");
+      setStatus(errMessage(err), "err");
+      if (err instanceof ApiError && err.key === "errNoKey") break;
+    }
+  }
+  setBusy(false);
+  if (failed === 0) setStatus(t("done") + " — " + ok + "/" + ids.length, "ok");
+  else if (ok > 0) setStatus(t("done") + " " + ok + "/" + ids.length, "err");
+}
+
+/* ---------- suggest order ---------- */
+
+function orderListText(lang) {
+  return SECTIONS.map(s => "- " + s.id + " = " + (lang === "ar" ? s.ar : s.en)).join("\n");
+}
+
+async function suggestOrder() {
+  if (busy) return;
+  if (!(state.apiKey || "").trim()) { setStatus(t("orderNeedsKey"), "err"); toast(t("orderNeedsKey")); return; }
+  if (!(state.client.data || "").trim()) { setStatus(t("needData"), "err"); toast(t("needData")); return; }
+  const lang = state.tab;
+  const L = lang === "ar";
+
+  const instruction = L
+    ? "اقترح الترتيب الأنسب لأقسام السيرة الذاتية للوظيفة المستهدفة، بناءً على خبرات العميل وتعليمه وأي قسم يستحق التقديم. الملخص لازم يكون أول قسم. رجّع JSON فقط بالشكل ده: {\"order\": [\"summary\", ...], \"reason\": \"سطر واحد قصير\"} بدون أي كلام تاني."
+    : "Suggest the best order of CV sections for the target job, based on the client's experience, education and which section deserves to come first. The summary must be first. Return JSON only in this shape: {\"order\": [\"summary\", ...], \"reason\": \"one short line\"} with nothing else.";
+
+  const input = [
+    instruction, "",
+    (L ? "الأقسام المتاحة:" : "Available sections:"), orderListText(lang), "",
+    (L ? "الوظيفة المستهدفة: " : "Target job: ") + (state.client.job || "—"),
+    (L ? "المجال المستهدف: " : "Target field: ") + (state.client.field || "—"),
+    (L ? "ملاحظات: " : "Notes: ") + (state.client.notes || "—"), "",
+    (L ? "بيانات العميل:" : "Client data:"), (state.client.data || "").slice(0, 6000), "",
+    (L ? "قسم الخبرات المولّد:" : "Generated experience:"), (state.sec.experience.out[lang] || state.sec.experience.data || "—"),
+    (L ? "قسم التعليم:" : "Education:"), (state.sec.education.out[lang] || state.sec.education.data || "—")
+  ].join("\n");
+
+  setBusy(true);
+  setStatus(t("progress") + " — " + t("suggestOrder"));
+  try {
+    const text = await callModel(buildSystem(lang), input);
+    const parsed = parseOrder(text);
+    if (!parsed || !parsed.order.length) throw new ApiError("errEmpty");
+    suggestedOrder = parsed.order;
+    renderOrderBox(parsed);
+    setStatus(t("done"), "ok");
+  } catch (err) {
+    setStatus(errMessage(err), "err");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function parseOrder(text) {
+  const cleaned = String(text).replace(/```json|```/g, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    try {
+      const obj = JSON.parse(cleaned.slice(start, end + 1));
+      const arr = Array.isArray(obj.order) ? obj.order : Array.isArray(obj) ? obj : null;
+      if (arr) return { order: normalizeOrder(arr), reason: obj.reason || "" };
+    } catch (e) {}
+  }
+  const a = cleaned.indexOf("[");
+  const b = cleaned.lastIndexOf("]");
+  if (a >= 0 && b > a) {
+    try {
+      const arr = JSON.parse(cleaned.slice(a, b + 1));
+      if (Array.isArray(arr)) return { order: normalizeOrder(arr), reason: "" };
+    } catch (e) {}
+  }
+  return null;
+}
+
+function normalizeOrder(arr) {
+  const ids = arr.map(x => String(x).trim().toLowerCase()).filter(x => secMeta(x));
+  const seen = new Set();
+  const uniq = ids.filter(x => !seen.has(x) && seen.add(x));
+  if (!uniq.includes("summary")) uniq.unshift("summary");
+  const rest = state.order.filter(id => !uniq.includes(id));
+  return ["summary"].concat(uniq.filter(x => x !== "summary"), rest);
+}
+
+function renderOrderBox(parsed) {
+  const chips = $("#orderChips");
+  chips.innerHTML = "";
+  parsed.order.forEach(id => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = secTitle(id, state.tab);
+    chips.append(c);
+  });
+  $("#orderWhy").textContent = parsed.reason || "";
+  $("#orderBox").classList.remove("hidden");
+  $("#orderBox").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function applySuggestedOrder() {
+  if (!suggestedOrder) return;
+  state.order = suggestedOrder.slice();
+  suggestedOrder = null;
+  save();
+  buildCards();
+  $("#orderBox").classList.add("hidden");
+  toast(t("applyOrder"));
+}
+
+/* ---------- consistency review ---------- */
+
+async function review() {
+  if (busy) return;
+  if (!(state.apiKey || "").trim()) { setStatus(t("needKey"), "err"); toast(t("needKey")); return; }
+  const lang = state.tab;
+  const L = lang === "ar";
+  const blocks = [];
+  state.order.forEach(id => {
+    const out = (state.sec[id].out[lang] || "").trim();
+    if (out) blocks.push(secTitle(id, lang) + ":\n" + out);
+  });
+  if (!blocks.length) { toast(t("noOutputsForReview")); return; }
+
+  const instruction = L
+    ? "اقرأ أقسام السيرة الذاتية دي كلها وطلّع ملاحظات تناسق فقط: تناقض بين الملخص والخبرات، تكرار بين الأقسام، مبالغة في الأقدمية، أو ادعاءات غير مدعومة بالبيانات. كل ملاحظة في سطر واحد يبدأ بالنوع بين قوسين مربعة زي [تناقض] أو [تكرار] أو [مبالغة] أو [غير مدعوم]، بعده وصف قصير ومحدد. لو مفيش ملاحظات اكتب: لا توجد ملاحظات."
+    : "Read all the CV sections below and list consistency notes only: contradiction between summary and experience, repetition across sections, overstated seniority, or unsupported claims. One note per line, starting with the type in square brackets such as [Contradiction], [Repetition], [Overstated] or [Unsupported], followed by a short specific description. If there are none, write: No notes.";
+
+  const input = [instruction, "", (L ? "بيانات العميل:" : "Client data:"), (state.client.data || "").slice(0, 6000), "", blocks.join("\n\n")].join("\n");
+
+  setBusy(true);
+  setStatus(t("progress") + " — " + t("review"));
+  try {
+    const text = await callModel(buildSystem(lang), input);
+    renderReview(text);
+    setStatus(t("done"), "ok");
+  } catch (err) {
+    setStatus(errMessage(err), "err");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function renderReview(text) {
+  const ul = $("#reviewList");
+  ul.innerHTML = "";
+  const lines = String(text).split("\n").map(l => l.trim()).filter(Boolean);
+  lines.forEach(line => {
+    const li = document.createElement("li");
+    const m = line.match(/^[-\u2022]?\s*\[([^\]]+)\]\s*(.*)$/);
+    if (m) {
+      const cat = document.createElement("span");
+      cat.className = "cat";
+      cat.textContent = m[1];
+      li.append(cat, document.createTextNode(m[2]));
+    } else {
+      li.textContent = line.replace(/^[-\u2022]\s*/, "");
+    }
+    ul.append(li);
+  });
+  $("#reviewBox").classList.remove("hidden");
+  $("#reviewBox").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+/* ---------- new client ---------- */
+
+function resetClient() {
+  if (!confirm(t("newClientConfirm"))) return;
+  state.client = { data: "", job: "", field: "", notes: "" };
+  SECTIONS.forEach(s => {
+    state.sec[s.id].data = "";
+    state.sec[s.id].out = { ar: "", en: "" };
+  });
+  save();
+  $("#clientData").value = "";
+  $("#targetJob").value = "";
+  $("#targetField").value = "";
+  $("#notes").value = "";
+  applyLang();
+  setStatus(t("newClientDone"), "ok");
+  toast(t("newClientDone"));
+}
+
+/* ---------- copy ---------- */
+
+async function copyFinal() {
+  const txt = $("#finalText").textContent;
+  if (!txt.trim()) { toast(t("copyFail")); return; }
+  try {
+    await navigator.clipboard.writeText(txt);
+    toast(t("copied"));
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = txt;
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    ta.remove();
+    toast(ok ? t("copied") : t("copyFail"));
+  }
+}
+
+/* ---------- init ---------- */
+
+function bind() {
+  $("#apiKey").addEventListener("input", e => { state.apiKey = e.target.value.trim(); saveSoon(); });
+  $("#toggleKey").addEventListener("click", () => {
+    const inp = $("#apiKey");
+    const showing = inp.type === "text";
+    inp.type = showing ? "password" : "text";
+    $("#toggleKey").textContent = showing ? t("show") : t("hide");
+  });
+  $("#model").addEventListener("change", e => { state.model = e.target.value; save(); });
+
+  $("#clientData").addEventListener("input", e => { state.client.data = e.target.value; saveSoon(); });
+  $("#targetJob").addEventListener("input", e => { state.client.job = e.target.value; saveSoon(); });
+  $("#targetField").addEventListener("input", e => { state.client.field = e.target.value; saveSoon(); });
+  $("#notes").addEventListener("input", e => { state.client.notes = e.target.value; saveSoon(); });
+
+  $("#tabAr").addEventListener("click", () => setTab("ar"));
+  $("#tabEn").addEventListener("click", () => setTab("en"));
+
+  $("#genAll").addEventListener("click", generateAll);
+  $("#suggestOrder").addEventListener("click", suggestOrder);
+  $("#reviewBtn").addEventListener("click", review);
+  $("#newClient").addEventListener("click", resetClient);
+  $("#copyOut").addEventListener("click", copyFinal);
+  $("#copyOutTop").addEventListener("click", copyFinal);
+  $("#applyOrder").addEventListener("click", applySuggestedOrder);
+  $("#dismissOrder").addEventListener("click", () => { suggestedOrder = null; $("#orderBox").classList.add("hidden"); });
+  $("#closeReview").addEventListener("click", () => $("#reviewBox").classList.add("hidden"));
+}
+
+function setTab(lang) {
+  state.tab = lang;
+  save();
+  applyLang();
+  $("#toggleKey").textContent = $("#apiKey").type === "text" ? t("hide") : t("show");
+}
+
+function init() {
+  load();
+  $("#apiKey").value = state.apiKey;
+  $("#model").value = state.model;
+  $("#clientData").value = state.client.data;
+  $("#targetJob").value = state.client.job;
+  $("#targetField").value = state.client.field;
+  $("#notes").value = state.client.notes;
+  buildCards();
+  bind();
+  setStatus("");
+  if (!state.apiKey) setStatus(t("needKey"));
+  else setStatus(t("savedLocal"));
+}
+
+init();
+</script>
+</body>
+</html>
