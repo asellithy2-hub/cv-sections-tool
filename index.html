@@ -320,7 +320,9 @@ const I18N = {
     progress: "بيولّد",
     genAllProgress: "جاري توليد {total} أقسام... ({done}/{total})",
     retry: "إعادة المحاولة",
-    errTimeout: "القسم عدّى 60 ثانية من غير رد. دوس «إعادة المحاولة».",
+    retrying: "بيحاول تاني",
+    secShort: "ث",
+    errTimeout: "الطلب واخد وقت أطول من المتوقع، ومحاولات الإعادة التلقائية فشلت. دوس «إعادة المحاولة» للقسم ده.",
     distributing: "بوزّع البيانات على الأقسام...",
     splitFailed: "التوزيع مرجّعش JSON مفهوم. جرّب «توليد الكل» تاني.",
     splitEmpty: "مفيش بيانات اتوزّعت على أي قسم. راجع بيانات العميل.",
@@ -398,7 +400,9 @@ const I18N = {
     progress: "Generating",
     genAllProgress: "Generating {total} sections... ({done}/{total})",
     retry: "Retry",
-    errTimeout: "This section passed 60 seconds without a reply. Hit Retry.",
+    retrying: "Retrying",
+    secShort: "s",
+    errTimeout: "The request took longer than expected and the automatic retries failed. Hit Retry for this section.",
     distributing: "Splitting the data across sections...",
     splitFailed: "The split didn't return readable JSON. Try Generate all again.",
     splitEmpty: "Nothing was distributed to any section. Check the client data.",
@@ -684,11 +688,9 @@ function applyLang() {
     const ref = ui[meta.id];
     if (!ref) return;
     const empty = hasSplit && !sliceFor(meta.id);
-    ref.status.textContent = empty ? t("skipped") : "";
-    ref.status.className = "status";
+    cardPhase[meta.id] = { label: empty ? t("skipped") : "", kind: "", startedAt: 0 };
+    renderCardStatus(meta.id);
     ref.outEl.placeholder = empty ? t("skippedHint") : "";
-    ref.retryBtn.hidden = true;
-    ref.retryBtn.textContent = t("retry");
   });
   setStatus(state.apiKey ? t("savedLocal") : t("needKey"), state.apiKey ? "" : "err");
 
@@ -739,14 +741,37 @@ function setStatus(msg, kind) {
   el.className = "bar-status" + (kind ? " " + kind : "");
 }
 
-function setCardStatus(id, msg, kind) {
-  const ref = ui[id];
-  if (!ref) return;
-  ref.status.textContent = msg || "";
-  ref.status.className = "status" + (kind ? " " + kind : "");
-  ref.retryBtn.hidden = kind !== "err";
+const cardPhase = {};
+let cardTicker = null;
+
+function renderCardStatus(id) {
+  const ref = ui[id], p = cardPhase[id];
+  if (!ref || !p) return;
+  let text = p.label || "";
+  if (p.kind === "busy" && p.startedAt) {
+    const secs = Math.max(0, Math.round((Date.now() - p.startedAt) / 1000));
+    text += " · " + secs + t("secShort");
+  }
+  ref.status.textContent = text;
+  ref.status.className = "status" + (p.kind === "err" ? " err" : p.kind === "ok" ? " ok" : "");
+  ref.status.title = text;
+  ref.retryBtn.hidden = p.kind !== "err";
   ref.retryBtn.textContent = t("retry");
-  ref.status.title = msg || "";
+}
+
+function setCardStatus(id, msg, kind) {
+  if (!ui[id]) return;
+  const prev = cardPhase[id];
+  const startedAt = kind === "busy" ? (prev && prev.kind === "busy" && prev.startedAt ? prev.startedAt : Date.now()) : 0;
+  cardPhase[id] = { label: msg || "", kind: kind || "", startedAt };
+  renderCardStatus(id);
+  if (kind === "busy" && !cardTicker) {
+    cardTicker = setInterval(() => {
+      let any = false;
+      Object.keys(cardPhase).forEach(k => { if (cardPhase[k] && cardPhase[k].kind === "busy") { any = true; renderCardStatus(k); } });
+      if (!any) { clearInterval(cardTicker); cardTicker = null; }
+    }, 500);
+  }
 }
 
 
@@ -811,7 +836,8 @@ function extractText(j) {
   return out.trim();
 }
 
-let REQUEST_TIMEOUT_MS = 60000;   // hard deadline for a single call
+let REQUEST_TIMEOUT_MS = 180000;   // hard deadline for a single attempt
+const MAX_ATTEMPTS = 3;           // first try + 2 automatic retries
 
 async function postJson(url, key, body) {
   const ctrl = new AbortController();
@@ -853,7 +879,7 @@ function generationConfig(model) {
   return { thinking_level: level };
 }
 
-async function callModel(system, input, opts) {
+async function callModelOnce(system, input, opts) {
   const key = (state.apiKey || "").trim();
   if (!key) throw new ApiError("needKey");
   const model = state.model;
@@ -881,7 +907,7 @@ async function callModel(system, input, opts) {
     const msg = messageOf(json) || raw || "";
     const low = msg.toLowerCase();
     // A model that does not take this thinking level: retry once without it.
-    if (res.status === 400 && withThinking && low.includes("thinking")) return await callModel(system, input, { noThinking: true });
+    if (res.status === 400 && withThinking && low.includes("thinking")) return await callModelOnce(system, input, { noThinking: true });
     if (res.status === 400 && (low.includes("api key not valid") || low.includes("api_key_invalid") || low.includes("invalid api key"))) throw new ApiError("errNoKey", msg);
     if (res.status === 401 || res.status === 403) throw new ApiError("errNoKey", msg);
     if (res.status === 429) throw new ApiError("errQuota", msg);
@@ -898,6 +924,23 @@ async function callModel(system, input, opts) {
     throw new ApiError("errEmpty");
   }
   return text;
+}
+
+async function callModel(system, input, opts) {
+  const onRetry = opts && opts.onRetry;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      return await callModelOnce(system, input, opts);
+    } catch (err) {
+      lastErr = err;
+      const retriable = err instanceof ApiError && (err.key === "errTimeout" || err.key === "errServer");
+      if (!retriable || attempt === MAX_ATTEMPTS) throw err;
+      if (onRetry) onRetry(attempt + 1, MAX_ATTEMPTS);
+      await new Promise(r => setTimeout(r, 1200 * attempt));
+    }
+  }
+  throw lastErr;
 }
 
 /* ---------- running calls in parallel ---------- */
@@ -962,7 +1005,9 @@ function parseSplit(text) {
 }
 
 async function distribute(lang) {
-  const text = await callModel(buildSplitSystem(lang), buildSplitInput(lang));
+  const text = await callModel(buildSplitSystem(lang), buildSplitInput(lang), {
+    onRetry: (n, total) => setStatus(t("retrying") + " (" + n + "/" + total + ")")
+  });
   const split = parseSplit(text);
   if (!split) throw new ApiError("splitFailed");
   state.split = split;
@@ -1007,7 +1052,7 @@ async function generateSection(id) {
   try {
     if (!Object.keys(state.split).some(k => (state.split[k] || "").trim())) {
       setStatus(t("distributing"));
-      setCardStatus(id, t("distributing"));
+      setCardStatus(id, t("distributing"), "busy");
       await distribute(lang);
     }
     if (!sliceFor(id)) {
@@ -1017,8 +1062,13 @@ async function generateSection(id) {
       return;
     }
     setStatus(t("progress") + " — " + secTitle(id, lang));
-    setCardStatus(id, t("generating"));
-    const text = await callModel(buildSystem(lang), buildInput(id, lang));
+    setCardStatus(id, t("generating"), "busy");
+    const text = await callModel(buildSystem(lang), buildInput(id, lang), {
+      onRetry: (n, total) => {
+        setCardStatus(id, t("retrying") + " (" + n + "/" + total + ")", "busy");
+        setStatus(t("retrying") + " (" + n + "/" + total + ")");
+      }
+    });
     state.sec[id].out[lang] = text;
     if (state.tab === lang) ui[id].outEl.value = text;
     setCardStatus(id, t("done"), "ok");
@@ -1075,9 +1125,11 @@ async function generateAll() {
   setStatus(progressText(0, total));
 
   await runPool(targets, 4, async id => {
-    setCardStatus(id, t("generating"));
+    setCardStatus(id, t("generating"), "busy");
     try {
-      const text = await callModel(buildSystem(lang), buildInput(id, lang));
+      const text = await callModel(buildSystem(lang), buildInput(id, lang), {
+        onRetry: (n, total) => setCardStatus(id, t("retrying") + " (" + n + "/" + total + ")", "busy")
+      });
       state.sec[id].out[lang] = text;
       if (state.tab === lang) ui[id].outEl.value = text;
       setCardStatus(id, t("done"), "ok");
@@ -1131,7 +1183,9 @@ async function suggestOrder() {
   setBusy(true);
   setStatus(t("progress") + " — " + t("suggestOrder"));
   try {
-    const text = await callModel(buildSystem(lang), input);
+    const text = await callModel(buildSystem(lang), input, {
+      onRetry: (n, total) => setStatus(t("retrying") + " (" + n + "/" + total + ")")
+    });
     const parsed = parseOrder(text);
     if (!parsed || !parsed.order.length) throw new ApiError("errEmpty");
     suggestedOrder = parsed.order;
@@ -1222,7 +1276,9 @@ async function review() {
   setBusy(true);
   setStatus(t("progress") + " — " + t("review"));
   try {
-    const text = await callModel(buildSystem(lang), input);
+    const text = await callModel(buildSystem(lang), input, {
+      onRetry: (n, total) => setStatus(t("retrying") + " (" + n + "/" + total + ")")
+    });
     renderReview(text);
     setStatus(t("done"), "ok");
   } catch (err) {
