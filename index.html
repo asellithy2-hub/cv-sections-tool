@@ -232,6 +232,7 @@ pre#finalText[dir="ltr"]{font-family:"Segoe UI",Arial,sans-serif}
   <button id="genAll" class="primary" type="button"><span data-i18n="genAll">توليد الكل</span></button>
   <button id="suggestOrder" type="button" data-i18n="suggestOrder">اقترح ترتيب</button>
   <button id="reviewBtn" type="button" data-i18n="review">مراجعة تناسق</button>
+  <button id="retryFailed" type="button" data-i18n="retryFailed" hidden>إعادة الفاشل</button>
   <button id="newClient" type="button" data-i18n="newClient">عميل جديد</button>
   <div class="spacer"></div>
   <span class="bar-status" id="barStatus"></span>
@@ -307,7 +308,7 @@ const I18N = {
     fieldPlaceholder: "مثال: إدارة العمليات / التجزئة",
     notesPlaceholder: "أي توجه أو قيود من العميل",
     errNoKey: "مفتاح API غير صالح. راجع المفتاح من AI Studio.",
-    errQuota: "تجاوزت الحد المسموح (حصة يومية أو معدل طلبات). استنى شوية أو استخدم موديل تاني.",
+    errQuota: "لسه وصلنا حد المعدل بعد كل المحاولات. استنى دقيقة وجرّب تاني، أو غيّر الموديل.",
     errModel: "الموديل غير متاح لحسابك. جرّب موديل تاني من القائمة.",
     errNet: "مشكلة شبكة: مفيش اتصال بالسيرفر. راجع الإنترنت وجرّب تاني.",
     errServer: "السيرفر رد بخطأ مؤقت. جرّب تاني بعد لحظات.",
@@ -321,6 +322,10 @@ const I18N = {
     genAllProgress: "جاري توليد {total} أقسام... ({done}/{total})",
     retry: "إعادة المحاولة",
     retrying: "بيحاول تاني",
+    rateLimited: "وصلنا حد المعدل — بستنى وأحاول تاني",
+    errQuotaDaily: "خلص حد الموديل ده النهاردة — غيّر الموديل من القايمة فوق، أو استنى بكرة.",
+    retryFailed: "إعادة الفاشل",
+    retryFailedNone: "مفيش أقسام فاشلة تعيدها.",
     secShort: "ث",
     errTimeout: "الطلب واخد وقت أطول من المتوقع، ومحاولات الإعادة التلقائية فشلت. دوس «إعادة المحاولة» للقسم ده.",
     splitTimeout: "توزيع البيانات واخد وقت أطول من المتوقع ومحاولات الإعادة فشلت. دوس «توليد الكل» تاني.",
@@ -388,7 +393,7 @@ const I18N = {
     fieldPlaceholder: "e.g. Operations / Retail",
     notesPlaceholder: "Any direction or constraints from the client",
     errNoKey: "Invalid API key. Check it in AI Studio.",
-    errQuota: "Rate limit or daily quota reached. Wait a bit, or switch model.",
+    errQuota: "Still rate-limited after every retry. Wait a minute and try again, or switch model.",
     errModel: "This model isn't available for your account. Try another one.",
     errNet: "Network problem: couldn't reach the server. Check your connection and retry.",
     errServer: "The server returned a temporary error. Try again in a moment.",
@@ -402,6 +407,10 @@ const I18N = {
     genAllProgress: "Generating {total} sections... ({done}/{total})",
     retry: "Retry",
     retrying: "Retrying",
+    rateLimited: "Rate limit reached — waiting, then trying again",
+    errQuotaDaily: "This model's limit is used up for today — switch model above, or wait until tomorrow.",
+    retryFailed: "Retry failed",
+    retryFailedNone: "No failed sections to retry.",
     secShort: "s",
     errTimeout: "The request took longer than expected and the automatic retries failed. Hit Retry for this section.",
     splitTimeout: "Splitting the data took longer than expected and the retries failed. Run Generate all again.",
@@ -769,7 +778,16 @@ function setStatus(msg, kind) {
 }
 
 const cardPhase = {};
+const failedIds = new Set();
 let cardTicker = null;
+
+function updateRetryFailedBtn() {
+  const btn = $("#retryFailed");
+  if (!btn) return;
+  const any = failedIds.size > 0;
+  btn.hidden = !any;
+  btn.disabled = busy || !any;
+}
 
 function renderCardStatus(id) {
   const ref = ui[id], p = cardPhase[id];
@@ -782,6 +800,8 @@ function renderCardStatus(id) {
   ref.status.textContent = text;
   ref.status.className = "status" + (p.kind === "err" ? " err" : p.kind === "ok" ? " ok" : "");
   ref.status.title = text;
+  if (p.kind === "err") failedIds.add(id); else failedIds.delete(id);
+  updateRetryFailedBtn();
   ref.retryBtn.hidden = p.kind !== "err";
   ref.retryBtn.textContent = t("retry");
 }
@@ -872,6 +892,10 @@ let SPLIT_MODEL = "gemini-3.5-flash-lite";
 let SPLIT_TIMEOUT_MS = 90000;
 let SPLIT_ATTEMPTS = 2;
 
+let CONCURRENCY = 2;                  // parallel section calls
+let RATE_LIMIT_WAITS = [20000, 45000]; // 429 backoff before attempt 2 and 3
+const RATE_LIMIT_MAX_ATTEMPTS = 3;
+
 async function postJson(url, key, body, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs || REQUEST_TIMEOUT_MS);
@@ -892,6 +916,46 @@ async function postJson(url, key, body, timeoutMs) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function retryAfterMs(res, json) {
+  let secs = null;
+  try {
+    const h = res.headers.get("retry-after");
+    if (h) secs = Number(h);
+  } catch (e) {}
+  if (!secs || isNaN(secs)) {
+    const details = json && json.error && json.error.details;
+    if (Array.isArray(details)) {
+      const info = details.find(d => d && d.retryDelay);
+      if (info) secs = parseFloat(info.retryDelay);
+    }
+  }
+  if (!secs || isNaN(secs)) return null;
+  return Math.min(Math.max(secs * 1000, 1000), 120000);
+}
+
+function classify429(json) {
+  const err = json && json.error;
+  const details = (err && err.details) || [];
+  const texts = [];
+  let retryAfter = null;
+  details.forEach(d => {
+    if (!d) return;
+    if (d.retryDelay) {
+      const v = parseFloat(d.retryDelay);
+      if (!isNaN(v)) retryAfter = v;
+    }
+    if (d.metadata) Object.keys(d.metadata).forEach(k => texts.push(String(d.metadata[k])));
+    if (d.quotaId) texts.push(String(d.quotaId));
+    if (d.quotaMetric) texts.push(String(d.quotaMetric));
+    if (Array.isArray(d.violations)) d.violations.forEach(v => { if (v && v.quotaId) texts.push(String(v.quotaId)); });
+  });
+  const blob = texts.join(" ").toLowerCase();
+  let kind = "unknown";
+  if (/per[_\s-]?day|daily/.test(blob)) kind = "day";
+  else if (/per[_\s-]?minute|rpm|tpm/.test(blob)) kind = "minute";
+  return { kind, retryAfter };
 }
 
 function messageOf(json) {
@@ -946,7 +1010,13 @@ async function callModelOnce(system, input, opts) {
     }
     if (res.status === 400 && (low.includes("api key not valid") || low.includes("api_key_invalid") || low.includes("invalid api key"))) throw new ApiError("errNoKey", msg);
     if (res.status === 401 || res.status === 403) throw new ApiError("errNoKey", msg);
-    if (res.status === 429) throw new ApiError("errQuota", msg);
+    if (res.status === 429) {
+      const info = classify429(json);
+      const err = new ApiError(info.kind === "day" ? "errQuotaDaily" : "errRateLimit", msg);
+      err.retryAfter = (info.retryAfter != null ? info.retryAfter * 1000 : retryAfterMs(res, json));
+      if (err.retryAfter != null) err.retryAfter = Math.min(Math.max(err.retryAfter, 1000), 120000);
+      throw err;
+    }
     if (res.status === 404) throw new ApiError("errModel", msg);
     if (res.status === 400 && (low.includes("not found") || low.includes("not supported") || low.includes("unsupported"))) throw new ApiError("errModel", msg);
     if (res.status >= 500) throw new ApiError("errServer", msg);
@@ -966,15 +1036,23 @@ async function callModel(system, input, opts) {
   const onRetry = opts && opts.onRetry;
   const maxAttempts = (opts && opts.maxAttempts) || MAX_ATTEMPTS;
   let lastErr = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     try {
       return await callModelOnce(system, input, opts);
     } catch (err) {
       lastErr = err;
-      const retriable = err instanceof ApiError && (err.key === "errTimeout" || err.key === "errServer");
-      if (!retriable || attempt === maxAttempts) throw err;
-      if (onRetry) onRetry(attempt + 1, maxAttempts);
-      await new Promise(r => setTimeout(r, 1200 * attempt));
+      const rate = err instanceof ApiError && err.key === "errRateLimit";
+      const retriable = err instanceof ApiError && (err.key === "errTimeout" || err.key === "errServer" || rate);
+      const limit = rate ? Math.max(maxAttempts, RATE_LIMIT_MAX_ATTEMPTS) : maxAttempts;
+      if (!retriable || attempt >= limit) throw err;
+      let waitMs;
+      if (rate) {
+        waitMs = (err.retryAfter != null) ? err.retryAfter : (RATE_LIMIT_WAITS[attempt - 1] != null ? RATE_LIMIT_WAITS[attempt - 1] : RATE_LIMIT_WAITS[RATE_LIMIT_WAITS.length - 1]);
+      } else {
+        waitMs = 1200 * attempt;
+      }
+      if (onRetry) onRetry(attempt + 1, limit, rate ? "rate" : "retry");
+      await new Promise(r => setTimeout(r, waitMs));
     }
   }
   throw lastErr;
@@ -1048,7 +1126,7 @@ async function distribute(lang) {
     model: SPLIT_MODEL,
     timeoutMs: SPLIT_TIMEOUT_MS,
     maxAttempts: SPLIT_ATTEMPTS,
-      onRetry: (n, total) => setStatus(t("retrying") + " (" + n + "/" + total + ")", "busy")
+      onRetry: (n, total, reason) => setStatus((reason === "rate" ? t("rateLimited") : t("retrying")) + " (" + n + "/" + total + ")", "busy")
     });
   } catch (err) {
     if (err instanceof ApiError && err.key === "errTimeout") throw new ApiError("splitTimeout");
@@ -1079,6 +1157,8 @@ function setBusy(on) {
   $("#genAll").disabled = on;
   $("#suggestOrder").disabled = on;
   $("#reviewBtn").disabled = on;
+  const rf = $("#retryFailed");
+  if (rf) rf.disabled = on || failedIds.size === 0;
   Object.keys(ui).forEach(id => { ui[id].genBtn.disabled = on; if (ui[id].retryBtn) ui[id].retryBtn.disabled = on; });
 }
 
@@ -1110,9 +1190,10 @@ async function generateSection(id) {
     setStatus(t("progress") + " — " + secTitle(id, lang), "busy");
     setCardStatus(id, t("generating"), "busy");
     const text = await callModel(buildSystem(lang), buildInput(id, lang), {
-      onRetry: (n, total) => {
-        setCardStatus(id, t("retrying") + " (" + n + "/" + total + ")", "busy");
-        setStatus(t("retrying") + " (" + n + "/" + total + ")");
+      onRetry: (n, total, reason) => {
+        const msg = (reason === "rate" ? t("rateLimited") : t("retrying")) + " (" + n + "/" + total + ")";
+        setCardStatus(id, msg, "busy");
+        setStatus(msg, "busy");
       }
     });
     state.sec[id].out[lang] = text;
@@ -1134,47 +1215,15 @@ function progressText(done, total) {
   return t("genAllProgress").replace(/\{total\}/g, total).replace(/\{done\}/g, done);
 }
 
-async function generateAll() {
-  if (busy) return;
-  if (needKeyOrData()) return;
-  const lang = state.tab;
-  const all = state.order.slice();
-  setBusy(true);
-  let ok = 0, failed = 0, skipped = 0, done = 0;
-
-  try {
-    setStatus(t("distributing"), "busy");
-    await distribute(lang);
-  } catch (err) {
-    setStatus(errMessage(err), "err");
-    setBusy(false);
-    return;
-  }
-
-  const targets = [];
-  all.forEach(id => {
-    if (sliceFor(id)) { targets.push(id); return; }
-    skipped++;
-    state.sec[id].out[lang] = "";
-    if (state.tab === lang) ui[id].outEl.value = "";
-    setCardStatus(id, t("skipped"));
-  });
-  updateFinal();
-
-  if (!targets.length) {
-    setBusy(false);
-    setStatus(t("splitEmpty"), "err");
-    return;
-  }
-
-  const total = targets.length;
+async function generateList(ids, lang) {
+  let ok = 0, failed = 0, done = 0;
+  const total = ids.length;
   setStatus(progressText(0, total));
-
-  await runPool(targets, 4, async id => {
+  await runPool(ids, CONCURRENCY, async id => {
     setCardStatus(id, t("generating"), "busy");
     try {
       const text = await callModel(buildSystem(lang), buildInput(id, lang), {
-        onRetry: (n, total) => setCardStatus(id, t("retrying") + " (" + n + "/" + total + ")", "busy")
+        onRetry: (n, tot, reason) => setCardStatus(id, (reason === "rate" ? t("rateLimited") : t("retrying")) + " (" + n + "/" + tot + ")", "busy")
       });
       state.sec[id].out[lang] = text;
       if (state.tab === lang) ui[id].outEl.value = text;
@@ -1190,12 +1239,62 @@ async function generateAll() {
       setStatus(progressText(done, total), failed ? "err" : "");
     }
   });
+  return { ok, failed, total };
+}
 
+async function generateAll() {
+  if (busy) return;
+  if (needKeyOrData()) return;
+  const lang = state.tab;
+  const all = state.order.slice();
+  setBusy(true);
+
+  try {
+    setStatus(t("distributing"), "busy");
+    await distribute(lang);
+  } catch (err) {
+    setStatus(errMessage(err), "err");
+    setBusy(false);
+    return;
+  }
+
+  const targets = [];
+  let skipped = 0;
+  all.forEach(id => {
+    if (sliceFor(id)) { targets.push(id); return; }
+    skipped++;
+    state.sec[id].out[lang] = "";
+    if (state.tab === lang) ui[id].outEl.value = "";
+    setCardStatus(id, t("skipped"));
+  });
+  updateFinal();
+
+  if (!targets.length) {
+    setBusy(false);
+    setStatus(t("splitEmpty"), "err");
+    return;
+  }
+
+  const res = await generateList(targets, lang);
   setBusy(false);
-  const parts = [t("done") + " — " + ok + "/" + all.length];
+  const parts = [t("done") + " — " + res.ok + "/" + all.length];
   if (skipped) parts.push(skipped + " " + t("skipNote"));
-  if (failed) parts.push(failed + " " + t("failed"));
-  setStatus(parts.join(" · "), failed ? "err" : "ok");
+  if (res.failed) parts.push(res.failed + " " + t("failed"));
+  setStatus(parts.join(" · "), res.failed ? "err" : "ok");
+}
+
+async function retryFailed() {
+  if (busy) return;
+  if (needKeyOrData()) return;
+  const lang = state.tab;
+  const ids = state.order.filter(id => failedIds.has(id) && sliceFor(id));
+  if (!ids.length) { toast(t("retryFailedNone")); return; }
+  setBusy(true);
+  const res = await generateList(ids, lang);
+  setBusy(false);
+  const parts = [t("done") + " — " + res.ok + "/" + res.total];
+  if (res.failed) parts.push(res.failed + " " + t("failed"));
+  setStatus(parts.join(" · "), res.failed ? "err" : "ok");
 }
 
 /* ---------- suggest order ---------- */
@@ -1361,6 +1460,7 @@ function resetClient() {
   if (!confirm(t("newClientConfirm"))) return;
   state.client = { data: "", job: "", field: "", notes: "" };
   state.split = {};
+  failedIds.clear();
   SECTIONS.forEach(s => {
     state.sec[s.id].out = { ar: "", en: "" };
   });
@@ -1425,6 +1525,7 @@ function bind() {
   $("#suggestOrder").addEventListener("click", suggestOrder);
   $("#reviewBtn").addEventListener("click", review);
   $("#newClient").addEventListener("click", resetClient);
+  $("#retryFailed").addEventListener("click", retryFailed);
   $("#copyOut").addEventListener("click", copyFinal);
   $("#copyOutTop").addEventListener("click", copyFinal);
   $("#applyOrder").addEventListener("click", applySuggestedOrder);
